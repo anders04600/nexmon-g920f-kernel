@@ -1,0 +1,54 @@
+name: Build Nexmon Kernel (G920F zerofltexx)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-20.04
+
+    steps:
+    - name: Checkout workflow
+      uses: actions/checkout@v3
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y git build-essential bc bison flex libssl-dev libncurses5-dev unzip wget python3 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi rsync zip
+
+    - name: Clone kernel source
+      run: |
+        git clone --depth 1 https://github.com/LineageOS/android_kernel_samsung_universal7420.git kernel
+
+    - name: Clone Nexmon
+      run: |
+        git clone --depth 1 https://github.com/seemoo-lab/nexmon.git nexmon
+        cd nexmon && [ -f setup_env.sh ] && chmod +x setup_env.sh && ./setup_env.sh || true
+
+    - name: Configure Kernel
+      run: |
+        cd kernel
+        export ARCH=arm64
+        export CROSS_COMPILE=aarch64-linux-gnu-
+        make O=out zeroflte_defconfig || (echo "Defconfig missing, adjust later" && exit 1)
+
+    - name: Build Kernel
+      run: |
+        cd kernel
+        export ARCH=arm64
+        export CROSS_COMPILE=aarch64-linux-gnu-
+        make O=out -j4
+
+    - name: Prepare AnyKernel3
+      run: |
+        git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+        KIMAGE=$(find kernel/out -type f -name "Image*" -o -name "zImage" | head -n1)
+        cp "$KIMAGE" AnyKernel3/
+        cd AnyKernel3
+        zip -r ../nexmon_kernel_zerofltexx.zip ./*
+
+    - name: Upload Kernel Zip
+      uses: actions/upload-artifact@v3
+      with:
+        name: nexmon_kernel_zerofltexx
+        path: nexmon_kernel_zerofltexx.zip
